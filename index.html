@@ -472,6 +472,31 @@ window.render();drawCalendar();
 document.getElementById('day').addEventListener('change',()=>{if(current)draw()});
 })();
 </script>
-
+<script>
+function recoverFoods(){
+const foods=[
+["Oatmeal",40,"Raw",150,5,27,3],
+["Alani Sunrise",1,"Packaged / as served",15,0,3,0],
+["Jasmine Rice",100,"Cooked",130,2.7,28,0.3],
+["Perdue Ground Chicken Breast",120,"Cooked",171,35.7,0,2.9]
+];
+foods.forEach(([name,base,type,cal,protein,carbs,fat],i)=>{
+const f={name,base,type,cal,protein,carbs,fat};
+if(!favorites.some(x=>x.name===name))
+favorites.push(f);
+if(!logs.some(x=>x.name===name&&x.date==="2026-12-01"))
+logs.push({...f,id:Date.now()+i,
+date:"2026-12-01",amount:base,
+meal:i<2?"Breakfast":"Lunch"});
+});
+persist();
+render();
+alert("Foods restored!");
+}
+const recover=document.createElement("button");
+recover.textContent="Restore original foods";
+recover.onclick=recoverFoods;
+document.body.appendChild(recover);
+</script>
 </body>
 </html>
