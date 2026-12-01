@@ -229,5 +229,249 @@ persist();show('diary');
 };
 render();
 </script>
+  
+<script>
+(()=>{
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const date=()=>document.getElementById('day').value;
+const plans=[
+["Quads + Glutes",36,[
+["Machine Seated Leg Extension",3,"12",60,"Hold 2 seconds at top"],
+["Hack Squat",3,"12",90],
+["Split Squat Andre",3,"8",90,"Heavy"],
+["Dumbbell Sumo Squat",3,"12",60],
+["Cable Step Up",3,"10",0],
+["Adductor Machine",3,"20",60]]],
+["Back + Shoulders",43,[
+["Lat Pulldown",3,"8-10",90],
+["Cable Straight Arm Lat Pulldown",3,"12",90],
+["Cable Rope Face Pull",3,"10",90],
+["Row Machine",3,"12",90],
+["Dumbbell Standing Around the World Lateral Raise",3,"10",0],
+["Cable Lateral Raise",3,"12",90],
+["Dumbbell Seated Front Raise",3,"12",0]]],
+["Hamstrings + Glutes",40,[
+["Machine Seated Leg Curl",3,"12",60],
+["Hip Thrust Machine",4,"10",60],
+["Dumbbell Bulgarian Split Squat",3,"12",60],
+["Cable Glute Crossover Kickback",3,"12",60],
+["GHD Hip Extension",3,"12",60,"Slow movement"],
+["Machine Seated Abduction",4,"8/8/10/12",60,"Lower weights each set"]]],
+["Full Upper Body + Abs",58,[
+["Dumbbell Seated Shoulder Press",3,"12",0,"Superset A"],
+["Dumbbell Front Raise",3,"12",90,"Superset B: alternate with shoulder press"],
+["Cable Standing Rear Delt Crossover",3,"10",90],
+["Cable Straight Bar Tricep Pushdown",3,"10",90],
+["Dumbbell Single Arm Row",4,"8",90],
+["Dumbbell Seated Tricep Press",3,"12",90],
+["Cable Kneeling Crunch",3,"10",90],
+["Plank",3,"30",90,"Seconds, not reps"]]]
+];
+let habits=read('dfdHabits',['10,000 steps','Vitamins','Creatine','Workout','Protein goal','Water goal','Log all meals']);
+let checks=read('dfdChecks',{});
+let sessions=read('dfdSessions',[]);
+let measurements=read('dfdMeasurements',[]);
+let activity=read('dfdActivity',[]);
+let draft=read('dfdDraft',null);
+const fields=['Weight (lbs)','Bust (in)','Waist (in)','Lower abdomen (in)','Hips / Glutes (in)','Left thigh (in)','Right thigh (in)','Left arm (in)','Right arm (in)'];
+const style=document.createElement('style');
+style.textContent=`
+nav{flex-wrap:wrap}
+nav button{flex:1 0 29%}
+.dfdcheck{width:22px;height:22px;accent-color:#d976a3}
+.dfdrow{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #f5dce7}
+.dfdrow span{flex:1}
+.dfdset{display:grid;grid-template-columns:35px 1fr 1fr 35px;gap:8px;align-items:center}
+.dfdclock{position:sticky;top:12px;background:#883b60;color:white;border-radius:18px;padding:14px;z-index:5;text-align:center}
+.dfdlarge{font-size:28px;font-weight:bold}
+`;
+document.head.append(style);
+const panel=document.createElement('div');
+panel.id='dfdExtra';
+panel.className='hidden';
+document.querySelector('#goals').after(panel);
+let current='';
+let timerEnd=0;
+let interval;
+const nav=document.querySelector('nav');
+['Habits','Workouts','Progress','Activity','Calendar'].forEach(n=>{
+const b=document.createElement('button');
+b.textContent=n;
+b.onclick=()=>open(n);
+nav.append(b);
+});
+const originalShow=window.show;
+window.show=function(p){
+panel.classList.add('hidden');
+current='';
+originalShow(p);
+};
+function open(p){
+['diary','favorites','goals'].forEach(k=>document.getElementById(k).classList.add('hidden'));
+panel.classList.remove('hidden');
+current=p;
+draw();
+window.scrollTo(0,0);
+}
+const title=t=>'<h2>'+t+'</h2>';
+function draw(){
+if(current==='Habits')drawHabits();
+if(current==='Workouts')drawWorkouts();
+if(current==='Progress')drawProgress();
+if(current==='Activity')drawActivity();
+if(current==='Calendar')drawCalendar();
+}
+function drawHabits(){
+const d=date();
+const day=checks[d]||{};
+const count=habits.filter(h=>day[h]).length;
+panel.innerHTML='<section>'+title('🌸 Daily habits')+
+'<small>'+d+'</small><h1>'+count+' / '+habits.length+'</h1>'+
+'<progress max="'+Math.max(1,habits.length)+'" value="'+count+'"></progress>'+
+habits.map((h,i)=>'<div class="dfdrow"><input class="dfdcheck" type="checkbox" '+(day[h]?'checked':'')+' data-habit="'+i+'"><span>'+esc(h)+'</span><button class="remove" data-removehabit="'+i+'">×</button></div>').join('')+
+'<form id="newHabit"><input name="habit" placeholder="Add a custom habit" required><button>+ Add habit</button></form></section>';
+panel.querySelectorAll('[data-habit]').forEach(el=>el.onchange=()=>{
+checks[d]??={};checks[d][habits[el.dataset.habit]]=el.checked;
+save('dfdChecks',checks);drawHabits();
+});
+panel.querySelectorAll('[data-removehabit]').forEach(el=>el.onclick=()=>{
+if(confirm('Remove this habit?')){
+habits.splice(Number(el.dataset.removehabit),1);
+save('dfdHabits',habits);drawHabits();
+}});
+panel.querySelector('#newHabit').onsubmit=e=>{
+e.preventDefault();
+const h=e.target.habit.value.trim();
+if(h&&!habits.includes(h))habits.push(h);
+save('dfdHabits',habits);drawHabits();
+};
+}
+let selected=-1;
+function drawWorkouts(){
+if(draft){drawSession();return}
+if(selected<0){
+panel.innerHTML='<section>'+title('🌸 My training program')+
+'<small>Four-day workout split</small>'+
+plans.map((p,i)=>'<section><small>Workout '+(i+1)+'</small><h2>'+p[0]+'</h2><small>'+p[1]+' minutes · '+p[2].length+' exercises</small><button data-plan="'+i+'">View workout</button></section>').join('')+'</section>';
+panel.querySelectorAll('[data-plan]').forEach(b=>b.onclick=()=>{selected=Number(b.dataset.plan);drawWorkouts()});
+return;
+}
+const p=plans[selected];
+panel.innerHTML='<section><button class="secondary" id="backPlan">← All workouts</button>'+title(p[0])+
+'<small>'+p[1]+' minutes</small>'+
+p[2].map(e=>'<div class="meal"><b>'+esc(e[0])+'</b><p><small>'+e[1]+' sets × '+e[2]+(e[3]?' · '+e[3]+'s rest':'')+'<br>'+esc(e[4]||'')+'</small></p></div>').join('')+
+'<button id="startPlan">START WORKOUT ♡</button></section>';
+panel.querySelector('#backPlan').onclick=()=>{selected=-1;drawWorkouts()};
+panel.querySelector('#startPlan').onclick=()=>{
+draft={plan:selected,date:date(),start:Date.now(),sets:p[2].map(e=>Array.from({length:e[1]},(_,i)=>({weight:'',reps:e[2].includes('/')?e[2].split('/')[i]:e[2].split('-').pop(),done:false})))};
+save('dfdDraft',draft);drawSession();
+};
+}
+function drawSession(){
+const p=plans[draft.plan];
+panel.innerHTML='<div class="dfdclock"><div id="restDisplay">Rest timer</div><button id="skipRest" class="secondary">Clear timer</button></div><section>'+title(p[0])+
+p[2].map((e,i)=>{
+const prev=[...sessions].reverse().find(s=>s.plan===draft.plan);
+return '<div class="meal"><b>'+esc(e[0])+'</b><p><small>'+esc(e[4]||'')+' '+(e[3]?e[3]+'s rest':'Rest not specified')+'</small></p>'+
+'<small>Previous: '+(prev?esc(prev.sets[i].filter(s=>s.done).map(s=>s.weight+' lb × '+s.reps).join(', ')):'No previous workout')+'</small>'+
+'<div class="dfdset"><small>Set</small><small>lbs</small><small>'+(e[0]==='Plank'?'Seconds':'Reps')+'</small><small>✓</small></div>'+
+draft.sets[i].map((s,j)=>'<div class="dfdset"><span>'+(j+1)+'</span><input type="number" min="0" step="any" value="'+esc(s.weight)+'" data-set="'+i+','+j+',weight"><input type="number" min="0" value="'+esc(s.reps)+'" data-set="'+i+','+j+',reps"><input type="checkbox" class="dfdcheck" '+(s.done?'checked':'')+' data-set="'+i+','+j+',done"></div>').join('')+
+'<a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query='+encodeURIComponent(e[0]+' exercise demonstration')+'">Exercise demonstrations</a></div>';
+}).join('')+
+'<button id="finishWorkout">Finish workout ♡</button><button class="secondary" id="cancelWorkout">Discard workout</button></section>';
+panel.querySelectorAll('[data-set]').forEach(el=>el.onchange=()=>{
+const [i,j,k]=el.dataset.set.split(',');
+draft.sets[i][j][k]=k==='done'?el.checked:el.value;
+save('dfdDraft',draft);
+if(k==='done'&&el.checked&&p[2][i][3])startTimer(p[2][i][3]);
+});
+panel.querySelector('#skipRest').onclick=()=>{timerEnd=0;tick()};
+panel.querySelector('#finishWorkout').onclick=()=>{
+if(!draft.sets.flat().every(s=>s.done)&&!confirm('Some sets are unchecked. Finish anyway?'))return;
+sessions.push({...draft,end:Date.now()});
+checks[draft.date]??={};
+checks[draft.date]['Workout']=true;
+save('dfdChecks',checks);save('dfdSessions',sessions);
+draft=null;save('dfdDraft',null);
+timerEnd=0;selected=-1;drawWorkouts();
+alert('Workout saved! 🌸');
+};
+panel.querySelector('#cancelWorkout').onclick=()=>{
+if(confirm('Discard this workout?')){
+draft=null;save('dfdDraft',null);timerEnd=0;selected=-1;drawWorkouts();
+}};
+tick();
+}
+function startTimer(s){
+timerEnd=Date.now()+s*1000;
+clearInterval(interval);interval=setInterval(tick,250);tick();
+}
+function tick(){
+const el=document.getElementById('restDisplay');
+const left=Math.max(0,Math.ceil((timerEnd-Date.now())/1000));
+if(el)el.textContent=timerEnd?(left?'Rest: '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Rest complete ♡'):'Rest timer';
+if(!left)clearInterval(interval);
+}
+function drawProgress(){
+const sorted=[...measurements].sort((a,b)=>a.date.localeCompare(b.date));
+const weights=sorted.filter(m=>m.values[0]!=='');
+const first=weights[0],last=weights.at(-1);
+panel.innerHTML='<section>'+title('🌸 My progress')+
+'<div class="two"><div><small>Starting weight</small><div class="dfdlarge">'+(first?esc(first.values[0])+' lb':'—')+'</div></div><div><small>Current weight</small><div class="dfdlarge">'+(last?esc(last.values[0])+' lb':'—')+'</div></div></div>'+
+'<p>Weight change: '+(first&&last?(Number(last.values[0])-Number(first.values[0])).toFixed(1)+' lb':'—')+'</p>'+
+'<form id="measureForm"><label>Date</label><input type="date" name="date" value="'+date()+'" required>'+
+fields.map((f,i)=>'<label>'+f+'</label><input type="number" min="0.01" step="any" name="m'+i+'" placeholder="Optional">').join('')+
+'<button>Save measurements ♡</button></form></section><section>'+title('Measurement history')+
+fields.map((f,i)=>{
+const entries=sorted.filter(m=>m.values[i]!=='');
+return entries.length?'<div class="meal"><b>'+f+'</b><p>First: '+esc(entries[0].values[i])+' · Latest: '+esc(entries.at(-1).values[i])+' · Change: '+(Number(entries.at(-1).values[i])-Number(entries[0].values[i])).toFixed(1)+'</p></div>':'';
+}).join('')+
+[...sorted].reverse().map(m=>'<div class="meal"><b>'+m.date+'</b>'+fields.map((f,i)=>m.values[i]!==''?'<p><small>'+f+': '+esc(m.values[i])+'</small></p>':'').join('')+'</div>').join('')+'</section>';
+panel.querySelector('#measureForm').onsubmit=e=>{
+e.preventDefault();
+const f=new FormData(e.target);
+const values=fields.map((_,i)=>f.get('m'+i));
+if(values.every(v=>v===''))return;
+measurements.push({date:f.get('date'),values});
+save('dfdMeasurements',measurements);drawProgress();
+};
+}
+function drawActivity(){
+const d=date();
+panel.innerHTML='<section>'+title('🌸 Daily activity')+
+'<small>Manual activity log · Garmin sync not connected</small>'+
+'<form id="activityForm"><select name="type"><option>Steps</option><option>Running</option><option>Pilates</option><option>Strength training</option><option>Walking</option><option>Other</option></select><label>Steps (daily total)</label><input type="number" min="0" name="steps"><label>Duration (minutes)</label><input type="number" min="0" name="minutes"><label>Distance (miles)</label><input type="number" min="0" step="any" name="distance"><button>Save activity</button></form></section>'+
+'<section>'+title('Activities · '+d)+activity.filter(a=>a.date===d).map(a=>'<div class="meal"><b>'+esc(a.type)+'</b><p><small>'+esc(a.steps||'0')+' steps · '+esc(a.minutes||'0')+' min · '+esc(a.distance||'0')+' mi</small></p></div>').join('')+'</section>';
+panel.querySelector('#activityForm').onsubmit=e=>{
+e.preventDefault();
+const a=Object.fromEntries(new FormData(e.target));
+a.date=d;
+if(a.type==='Steps')activity=activity.filter(x=>!(x.type==='Steps'&&x.date===d));
+activity.push(a);save('dfdActivity',activity);
+if(Number(a.steps)>=10000){
+checks[d]??={};checks[d]['10,000 steps']=true;
+save('dfdChecks',checks);
+}
+drawActivity();
+};
+}
+function drawCalendar(){
+panel.innerHTML='<section>'+title('🌸 Calendar & history')+
+'<label>Select a date</label><input id="extraDate" type="date" value="'+date()+'">'+
+'<h2>Habit history</h2>'+
+Object.keys(checks).sort().reverse().map(d=>'<div class="meal"><b>'+d+'</b><p><small>'+Object.keys(checks[d]).filter(k=>checks[d][k]).map(esc).join(' · ')+'</small></p></div>').join('')+
+'<h2>Workout history</h2>'+
+[...sessions].reverse().map(s=>'<div class="meal"><b>'+esc(plans[s.plan][0])+'</b><p><small>'+s.date+' · '+s.sets.flat().filter(x=>x.done).length+' completed sets</small></p></div>').join('')+'</section>';
+panel.querySelector('#extraDate').onchange=e=>{
+document.getElementById('day').value=e.target.value;
+window.render();drawCalendar();
+};
+}
+document.getElementById('day').addEventListener('change',()=>{if(current)draw()});
+})();
+</script>
+
 </body>
 </html>
