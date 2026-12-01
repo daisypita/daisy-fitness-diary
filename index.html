@@ -1,0 +1,233 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#fff0f5">
+<title>Daisy Fitness Diary</title>
+<style>
+*{box-sizing:border-box}
+body{background:#fff0f5;color:#883b60;font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin:0;padding:18px;max-width:600px;margin:auto}
+h1{text-align:center;font-size:27px;margin-bottom:4px}
+.subtitle{text-align:center;color:#b77b96;margin-bottom:22px}
+section{background:white;border-radius:22px;padding:18px;margin:14px 0;box-shadow:0 4px 15px #b95e8510}
+h2{font-size:18px;margin:0 0 14px}
+button,input,select{font:inherit;border-radius:12px;padding:12px;border:1px solid #efd1df;width:100%;margin:5px 0}
+input,select{background:#fffafd;color:#883b60;min-width:0}
+button{background:#d976a3;color:white;border:0;font-weight:600;cursor:pointer}
+.secondary{background:#fbe4ee;color:#883b60}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.two{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+small{color:#ad748d}
+.ring{width:165px;height:165px;border-radius:50%;margin:12px auto;background:#f8dfeb;display:grid;place-items:center}
+.inside{width:140px;height:140px;background:white;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.big{font-size:34px;font-weight:bold}
+.meal{border-bottom:1px solid #f4dce7;padding:12px 0}
+.food{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0}
+.remove{width:auto;background:#fbe4ee;color:#a34269;padding:7px 10px}
+nav{display:flex;gap:6px}
+nav button{font-size:13px;padding:12px 5px}
+progress{width:100%;height:9px;accent-color:#da83ab}
+label{font-size:13px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<h1>🌸 Daisy Fitness Diary</h1>
+<p class="subtitle">Fuel. Grow. Bloom. ♡</p>
+
+<nav>
+<button onclick="show('diary')">Diary</button>
+<button onclick="show('favorites')">Foods</button>
+<button onclick="show('goals')">Goals</button>
+</nav>
+
+<div id="diary">
+<input type="date" id="day" onchange="render()">
+<section>
+<h2>Daily nutrition ♡</h2>
+<div class="ring" id="ring">
+<div class="inside">
+<div class="big" id="total">0</div>
+<small>Calories eaten</small>
+<small id="remaining"></small>
+</div>
+</div>
+<div class="grid" id="macros"></div>
+</section>
+
+<section>
+<h2>Log your food</h2>
+<form id="foodForm">
+<select id="meal">
+<option>Breakfast</option>
+<option>Lunch</option>
+<option>Dinner</option>
+<option>Snacks</option>
+</select>
+<select id="saved" onchange="chooseFood()">
+<option value="">Choose a saved food</option>
+</select>
+<input id="foodName" placeholder="Food name" required>
+<div class="two">
+<div><label>Amount eaten (grams or servings)</label>
+<input id="amount" type="number" min="0.01" step="any" value="100" required></div>
+<div><label>Nutrition reference amount</label>
+<input id="base" type="number" min="0.01" step="any" value="100" required></div>
+</div>
+<select id="weightType">
+<option>Cooked</option>
+<option>Raw</option>
+<option>Packaged / as served</option>
+</select>
+<small>Enter nutrition for the reference amount, using the correct raw or cooked values.</small>
+<div class="two">
+<input id="cal" type="number" min="0" step="any" placeholder="Calories" required>
+<input id="protein" type="number" min="0" step="any" placeholder="Protein (g)">
+<input id="carbs" type="number" min="0" step="any" placeholder="Carbs (g)">
+<input id="fat" type="number" min="0" step="any" placeholder="Fat (g)">
+</div>
+<button type="submit">+ Add to diary</button>
+<button class="secondary" type="button" onclick="saveFavorite()">♡ Save as favorite food</button>
+</form>
+</section>
+<section>
+<h2>Today's meals</h2>
+<div id="meals"></div>
+</section>
+</div>
+
+<div id="favorites" class="hidden">
+<section>
+<h2>My favorite foods ♡</h2>
+<p><small>Save foods from your diary form to reuse them anytime.</small></p>
+<div id="favoriteList"></div>
+</section>
+</div>
+
+<div id="goals" class="hidden">
+<section>
+<h2>My daily goals</h2>
+<form id="goalForm">
+<label>Calories</label>
+<input id="goalCal" type="number" min="1" required>
+<label>Protein (g)</label>
+<input id="goalProtein" type="number" min="1" required>
+<label>Carbs (g)</label>
+<input id="goalCarbs" type="number" min="1" required>
+<label>Fat (g)</label>
+<input id="goalFat" type="number" min="1" required>
+<button>Save my goals</button>
+</form>
+<small>Set these to match your personal nutrition plan.</small>
+</section>
+</div>
+
+<p class="subtitle">Little steps, big growth 🌷</p>
+
+<script>
+const $ = id => document.getElementById(id);
+function load(key,fallback){
+try{return JSON.parse(localStorage.getItem(key)) ?? fallback}
+catch{return fallback}
+}
+let logs=load('dfdLogs',[]);
+let favorites=load('dfdFavorites',[]);
+let goals=load('dfdGoals',{cal:1600,protein:130,carbs:170,fat:45});
+const now=new Date();
+$('day').value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+
+function persist(){
+localStorage.setItem('dfdLogs',JSON.stringify(logs));
+localStorage.setItem('dfdFavorites',JSON.stringify(favorites));
+localStorage.setItem('dfdGoals',JSON.stringify(goals));
+}
+function show(page){
+['diary','favorites','goals'].forEach(p=>$(p).classList.toggle('hidden',p!==page));
+render();
+}
+function escapeText(s){
+return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function getFood(){
+return {
+name:$('foodName').value.trim(),
+base:Number($('base').value),
+type:$('weightType').value,
+cal:Number($('cal').value),
+protein:Number($('protein').value),
+carbs:Number($('carbs').value),
+fat:Number($('fat').value)
+};
+}
+$('foodForm').onsubmit=e=>{
+e.preventDefault();
+const f=getFood();
+if(!f.name)return;
+const amount=Number($('amount').value);
+const ratio=amount/f.base;
+logs.push({...f,id:Date.now(),date:$('day').value,meal:$('meal').value,amount,
+cal:f.cal*ratio,protein:f.protein*ratio,
+carbs:f.carbs*ratio,fat:f.fat*ratio});
+persist();
+$('foodForm').reset();
+render();
+};
+function saveFavorite(){
+if(!$('foodForm').reportValidity())return;
+favorites.push(getFood());
+persist();render();
+alert('Saved to your favorite foods! ♡');
+}
+function chooseFood(){
+if($('saved').value==='')return;
+const f=favorites[Number($('saved').value)];
+if(!f)return;
+$('foodName').value=f.name;
+$('base').value=f.base;
+$('amount').value=f.base;
+$('weightType').value=f.type;
+['cal','protein','carbs','fat'].forEach(k=>$(k).value=f[k]);
+}
+function removeFood(id){
+if(!confirm('Remove this food?'))return;
+logs=logs.filter(f=>f.id!==id);
+persist();render();
+}
+function removeFavorite(i){
+favorites.splice(i,1);
+persist();render();
+}
+function render(){
+const today=logs.filter(f=>f.date===$('day').value);
+const totals={cal:0,protein:0,carbs:0,fat:0};
+today.forEach(f=>Object.keys(totals).forEach(k=>totals[k]+=f[k]));
+$('total').textContent=Math.round(totals.cal);
+const left=Math.round(goals.cal-totals.cal);
+$('remaining').textContent=left>=0?left+' remaining':(-left)+' above goal';
+$('ring').style.background='conic-gradient(#df89b0 '+Math.min(100,totals.cal/goals.cal*100)+'%,#f8dfeb 0)';
+$('macros').innerHTML=['protein','carbs','fat'].map(k=>
+'<div><small>'+k.charAt(0).toUpperCase()+k.slice(1)+'</small><br><b>'+Math.round(totals[k])+'/'+goals[k]+'g</b><progress value="'+totals[k]+'" max="'+goals[k]+'"></progress></div>').join('');
+$('meals').innerHTML=['Breakfast','Lunch','Dinner','Snacks'].map(m=>{
+const items=today.filter(f=>f.meal===m);
+return '<div class="meal"><b>'+m+' · '+Math.round(items.reduce((a,f)=>a+f.cal,0))+' cal</b>'+
+(items.length?items.map(f=>'<div class="food"><span>'+escapeText(f.name)+'<br><small>Amount: '+f.amount+' · '+escapeText(f.type)+'<br>'+Math.round(f.cal)+' cal · '+Math.round(f.protein)+'g protein</small></span><button class="remove" onclick="removeFood('+f.id+')">×</button></div>').join(''):'<p><small>No food logged yet</small></p>')+'</div>';
+}).join('');
+$('saved').innerHTML='<option value="">Choose a saved food</option>'+favorites.map((f,i)=>'<option value="'+i+'">'+escapeText(f.name)+' — '+escapeText(f.type)+'</option>').join('');
+$('favoriteList').innerHTML=favorites.map((f,i)=>'<div class="food"><span>'+escapeText(f.name)+'<br><small>'+f.cal+' cal per '+f.base+' · '+escapeText(f.type)+'</small></span><button class="remove" onclick="removeFavorite('+i+')">×</button></div>').join('')||'No saved foods yet.';
+$('goalCal').value=goals.cal;
+$('goalProtein').value=goals.protein;
+$('goalCarbs').value=goals.carbs;
+$('goalFat').value=goals.fat;
+}
+$('goalForm').onsubmit=e=>{
+e.preventDefault();
+goals={cal:Number($('goalCal').value),protein:Number($('goalProtein').value),carbs:Number($('goalCarbs').value),fat:Number($('goalFat').value)};
+persist();show('diary');
+};
+render();
+</script>
+</body>
+</html>
